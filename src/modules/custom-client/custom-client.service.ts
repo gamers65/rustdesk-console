@@ -13,6 +13,7 @@ import { Repository } from 'typeorm';
 import { randomUUID, timingSafeEqual } from 'crypto';
 import {
   existsSync,
+  copyFileSync,
   readdirSync,
   mkdirSync,
   writeFileSync,
@@ -93,6 +94,7 @@ export class CustomClientService {
   async submitBuild(
     userGuid: string,
     dto: SubmitBuildDto,
+    artwork?: string,
   ): Promise<SubmitBuildResponse> {
     if (!businessWritesAllowed()) {
       throw new BadRequestException(
@@ -122,6 +124,12 @@ export class CustomClientService {
       status: 'pending',
       buildToken: buildToken,
     });
+    if (artwork) {
+      const dir = this.safeJoin(uuid, 'branding');
+      mkdirSync(dir, {recursive:true});
+      for (const name of ['logo.png','logo_light.png','logo_dark.png','icon.png','icon.ico'])
+        copyFileSync(resolve(artwork,name),resolve(dir,name));
+    }
     await this.buildRepository.save(build);
 
     const workflowFile = resolveWorkflowFile(dto.os, dto.arch);
@@ -262,6 +270,7 @@ export class CustomClientService {
     customTxt: string;
     publicKey: string;
     logos: string[];
+    profileAssets?: boolean;
   }> {
     const build = await this.buildRepository.findOne({ where: { uuid } });
     if (!build) {
@@ -275,9 +284,11 @@ export class CustomClientService {
     const customTxt =
       await this.signingService.generateSignedCustomTxt(customObj);
     const publicKey = await this.signingService.getPublicKeyBase64();
-    const logos = this.logoService.listLogos();
+    const dir = this.safeJoin(uuid, 'branding');
+    const profileAssets = existsSync(dir);
+    const logos = profileAssets ? readdirSync(dir) : this.logoService.listLogos();
 
-    return { customTxt, publicKey, logos };
+    return { customTxt, publicKey, logos, profileAssets };
   }
 
   async getBuildLogoFile(
@@ -291,7 +302,9 @@ export class CustomClientService {
     }
     this.assertBuildToken(build, buildToken);
 
-    return this.logoService.getLogoPath(filename);
+    const fallback = this.logoService.getLogoPath(filename);
+    const dir = this.safeJoin(uuid, 'branding');
+    return existsSync(dir) ? this.safeJoin(uuid,'branding',filename) : fallback;
   }
 
   async handleUpload(

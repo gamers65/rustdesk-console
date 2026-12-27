@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { Strategy } from '../strategy/entities/strategy.entity';
+import { ProfilesController } from './profiles.controller';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CustomClientController } from './custom-client.controller';
 import { CustomClientService } from './custom-client.service';
@@ -12,10 +14,10 @@ import { SettingsModule } from '../settings/settings.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([CustomClientBuild, SystemSetting]),
+    TypeOrmModule.forFeature([CustomClientBuild, SystemSetting, Strategy]),
     SettingsModule,
   ],
-  controllers: [CustomClientController],
+  controllers: [CustomClientController, ProfilesController],
   providers: [
     CustomClientService,
     CustomClientSettingsService,
