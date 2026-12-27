@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Controller, Get, NotFoundException, Param, Post, Res, UseGuards } from '@nestjs/common';
+import { Headers, BadRequestException, ConflictException, Controller, Get, NotFoundException, Param, Post, Res, UseGuards } from '@nestjs/common';
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ import { Public } from '../auth/decorators/public.decorator';
 import { ConsoleAuditAction } from '../rbac/decorators/console-audit-action.decorator';
 import { CustomClientService } from './custom-client.service';
 
-import { root,active,signingKey } from './release-info';
+import { siteDir,siteCatalog,root,active,signingKey } from './release-info';
 @Controller('custom-client/releases')
 export class ReleasesController {
  constructor(private readonly builds:CustomClientService){}
@@ -63,5 +63,49 @@ export class ReleasesController {
   if(!r||r.id!==id)throw new NotFoundException();
   res.setHeader('Cache-Control','no-store');res.download(join(root(),r.id+r.ext),r.file);
  }
-}
 
+ @UseGuards(AdminGuard) @Post(':id/site/:op') @ConsoleAuditAction('custom_client.settings.update')
+ async site(@CurrentUser('id') user:string,@Param('id') id:string,@Param('op') op:string){
+  const b=(await this.builds.listBuilds(user)).find(x=>x.uuid===id);
+  if(!b||b.status!=='completed'||!['publish','withdraw'].includes(op))throw new BadRequestException();
+  const meta=this.builds.releaseInfo(id);
+  const pub=createPublicKey(signingKey()).export({format:'der',type:'spki'}).subarray(-32).toString('base64');
+  const profile=['windows','incoming','disable_all','enable_settings','disable_settings'].find(p=>
+    createHash('sha256').update([pub,p,b.os,b.arch].join(':')).digest('hex')===meta?.channel);
+  if(!profile||meta?.pub!==pub)throw new BadRequestException();
+  const slot=b.os==='windows'?profile:b.os+'-'+b.arch;
+  if(b.os!=='windows'&&(profile!=='windows'||! /^(android-(aarch64|armv7|x86_64)|macos-(aarch64|x86_64))$/.test(slot)))throw new BadRequestException();
+  const files:Record<string,string>={};
+  if(op==='publish'){
+   const ext=b.os==='windows'?'exe':b.os==='android'?'apk':'dmg';
+   for(const f of await this.builds.listBuildFiles(id,user)){
+    const type=f.split('.').pop()!;
+    if(!/^[\w.()-]+$/.test(f)||!(type===ext||(ext==='exe'&&type==='msi'&&!['incoming','disable_all'].includes(profile))))continue;
+    const bytes=readFileSync(await this.builds.getLocalFilePath(id,f,user));
+    if(!bytes.length)throw new BadRequestException();
+    const hash=createHash('sha256').update(bytes).digest('hex');
+    const tmp=join(siteDir(),randomUUID());
+    writeFileSync(tmp,bytes,{mode:0o600});renameSync(tmp,join(siteDir(),hash));
+    files[type]=hash;
+   }
+   if(!files[ext])throw new BadRequestException('Installer missing');
+  }
+  const catalog=siteCatalog();
+  if(op==='withdraw'){
+   if(catalog[slot]?.id!==id)throw new ConflictException();
+   delete catalog[slot];
+  }else catalog[slot]={id,files,version:(b as any).rustdeskVersion};
+  const tmp=join(siteDir(),randomUUID());
+  writeFileSync(tmp,JSON.stringify(catalog),{mode:0o600});renameSync(tmp,join(siteDir(),'catalog.json'));
+  return {slot};
+ }
+ @Public() @Post('mirror/read/file/:item')
+ mirror(@Headers('x-site-key') token:string,@Param('item') item:string,@Res() res:Response){
+  if(!token||token!==readFileSync(join(siteDir(),'key'),'utf8').trim()) throw new NotFoundException();
+  res.setHeader('Cache-Control','private, no-store');
+  const catalog=siteCatalog();
+  if(item==='catalog')return res.json(catalog);
+  if(!/^[0-9a-f]{64}$/.test(item)||!Object.values(catalog).some((r:any)=>Object.values(r.files).includes(item)))throw new NotFoundException();
+  res.sendFile(join(siteDir(),item));
+ }
+}

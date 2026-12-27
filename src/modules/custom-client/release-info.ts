@@ -27,3 +27,9 @@ export function active(channel:string){
  const path=join(root(),channel+'.json');
  return existsSync(path)?JSON.parse(readFileSync(path,'utf8')):null;
 }
+
+export const siteDir=()=>join(getDataDir(),'client-site');
+export function siteCatalog(){
+ const path=join(siteDir(),'catalog.json');
+ return existsSync(path)?JSON.parse(readFileSync(path,'utf8')):{};
+}

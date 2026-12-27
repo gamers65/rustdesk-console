@@ -1,5 +1,5 @@
 import { resolveVersion, versionTargets } from './versions';
-import { updateInfo, active } from './release-info';
+import { updateInfo, active, siteCatalog } from './release-info';
 import { readFileSync } from 'fs';
 import { businessWritesAllowed } from '../../updater/maintenance';
 import {
@@ -218,16 +218,17 @@ export class CustomClientService {
       where: { userGuid },
       order: { createdAt: 'DESC' },
     });
+    const site=Object.values(siteCatalog());
     return rows.map(b=>{
       const r=this.releaseInfo(b.uuid);
       const file=this.safeJoin(b.uuid,'metadata','version.txt');
       const rustdeskVersion=existsSync(file)?readFileSync(file,'utf8'):undefined;
-      return Object.assign(b,{rustdeskVersion,canPublish:!!r,published:!!r&&active(r.channel)?.id===b.uuid});
+      return Object.assign(b,{rustdeskVersion,sitePublished:site.some((r:any)=>r.id===b.uuid),canPublish:!!r,published:!!r&&active(r.channel)?.id===b.uuid});
     });
   }
 
   async deleteBuild(userGuid: string, uuid: string): Promise<void> {
-    if((await this.listBuilds(userGuid)).some(b=>b.uuid===uuid&&(b as any).published)) throw new BadRequestException('Withdraw release first');
+    if((await this.listBuilds(userGuid)).some(b=>b.uuid===uuid&&((b as any).published||(b as any).sitePublished))) throw new BadRequestException('Withdraw release first');
     const build = await this.buildRepository.findOne({
       where: { uuid, userGuid },
     });
