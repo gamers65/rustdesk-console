@@ -1,3 +1,6 @@
+import * as bcrypt from 'bcryptjs';
+import { Body } from '@nestjs/common';
+import { credentials, authorizeSite, recordDownload, saveSite, statistics } from './site-access';
 import { Headers, BadRequestException, ConflictException, Controller, Get, NotFoundException, Param, Post, Res, UseGuards } from '@nestjs/common';
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -107,5 +110,34 @@ export class ReleasesController {
   if(item==='catalog')return res.json(catalog);
   if(!/^[0-9a-f]{64}$/.test(item)||!Object.values(catalog).some((r:any)=>Object.values(r.files).includes(item)))throw new NotFoundException();
   res.sendFile(join(siteDir(),item));
+ }
+
+ @UseGuards(AdminGuard) @Post('site/admin/:area')
+ @ConsoleAuditAction('custom_client.settings.update',{includeBody:false})
+ async password(@Param('area') area:string,@Body('password') password:string){
+  if(!['RDESK','SPP'].includes(area)||typeof password!=='string'||password.trim()!==password||
+     [...password].length<12||Buffer.byteLength(password)>64||/[\x00-\x1f\x7f]/.test(password))throw new BadRequestException();
+  const old=credentials();
+  for(const hash of [old.RDESK,old.SPP])if(await bcrypt.compare(password,hash))throw new ConflictException();
+  const hash=await bcrypt.hash(password,12);
+  const current=credentials();
+  if(current.RDESK!==old.RDESK||current.SPP!==old.SPP)throw new ConflictException();
+  saveSite('passwords.json',{...old,[area]:hash});
+  return {area};
+ }
+ @UseGuards(AdminGuard) @Get('site/admin/stats')
+ stats(){return {rows:statistics()};}
+
+ @Public() @Post('mirror/site/access/current')
+ access(@Headers('x-site-key') token:string,@Res() res:Response){
+  authorizeSite(token);
+  res.setHeader('Cache-Control','private, no-store');
+  res.json({catalog:siteCatalog(),credentials:credentials()});
+ }
+ @Public() @Post('mirror/site/download/complete')
+ count(@Headers('x-site-key') token:string,@Body() body:any){
+  authorizeSite(token);
+  recordDownload(body);
+  return {ok:true};
  }
 }
