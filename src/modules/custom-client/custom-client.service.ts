@@ -279,6 +279,13 @@ export class CustomClientService {
     userGuid: string,
   ): Promise<string> {
     const build = await this.findOwnedBuild(uuid, userGuid);
+    const official = build.configName?.match(/^(RDESK_ITDISTR|SPP_RDESK) - (Windows|Users Global|disable_all|disable_settings|enable_settings)(?: · .*|$)/);
+    if (official && ['windows','android','macos'].includes(build.os)) {
+      const ext=filename.match(/\.(exe|msi|apk|dmg)$/i)?.[0];
+      const version=filename.match(/-(\d+\.\d+\.\d+)-/)?.[1];
+      const variant=official[1]==='SPP_RDESK'?'SPP-'+official[2]:official[2]==='Users Global'?'Users-Global':'';
+      if(ext)return ['RDESK',variant,build.os,build.arch,version].filter(Boolean).join('-')+ext;
+    }
     if (build.configName) {
       const ext = filename.includes('.')
         ? filename.slice(filename.lastIndexOf('.'))

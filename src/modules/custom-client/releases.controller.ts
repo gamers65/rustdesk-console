@@ -22,9 +22,11 @@ export class ReleasesController {
   if(!meta)throw new BadRequestException('Rebuild from a profile first');
   const files=await this.builds.listBuildFiles(id,user);
   const ext=({android:'.apk',macos:'.dmg',windows:'.exe'} as Record<string,string>)[b.os];
-  const file=files.find(f=>f.endsWith(ext)&&/^[\w.()-]+$/.test(f));
-  if(!file)throw new BadRequestException('Installer missing');
-  const path=await this.builds.getLocalFilePath(id,file,user);
+  const original=files.find(f=>f.endsWith(ext)&&/^[\w.()-]+$/.test(f));
+  if(!original)throw new BadRequestException('Installer missing');
+  const path=await this.builds.getLocalFilePath(id,original,user);
+  const display=await this.builds.getDownloadFilename(id,original,user);
+  const file=/^RDESK-[A-Za-z0-9._-]+$/.test(display)?display:original;
   const {channel,serial,pub}=meta;
   const previous=active(channel);
   if(previous?.serial>=serial)throw new ConflictException('Already published or obsolete');
