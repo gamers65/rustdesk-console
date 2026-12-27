@@ -107,6 +107,6 @@ export class ProfilesController {
   const p=await this.describe(this.one(id));
   if(!p.options||p.revision!==body.revision||!p.targets.includes(body.target)||p.files.length!==5) throw new ConflictException('Reload profile');
   const [os,arch]=body.target.split('/');
-  return this.builds.submitBuild(user,{os,arch,configName:p.name+' · '+os+' '+arch,custom:p.options},join(root(),'assets',safe(p.artwork)));
+  return this.builds.submitBuild(user,{os,arch,configName:p.name+' · '+os+' '+arch,custom:p.options},join(root(),'assets',safe(p.artwork)),id);
  }
 }

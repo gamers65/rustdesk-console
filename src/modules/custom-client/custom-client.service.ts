@@ -1,3 +1,5 @@
+import { updateInfo, active } from './release-info';
+import { readFileSync } from 'fs';
 import { businessWritesAllowed } from '../../updater/maintenance';
 import {
   Injectable,
@@ -94,7 +96,7 @@ export class CustomClientService {
   async submitBuild(
     userGuid: string,
     dto: SubmitBuildDto,
-    artwork?: string,
+    artwork?: string, profile?:string,
   ): Promise<SubmitBuildResponse> {
     if (!businessWritesAllowed()) {
       throw new BadRequestException(
@@ -127,6 +129,8 @@ export class CustomClientService {
     if (artwork) {
       const dir = this.safeJoin(uuid, 'branding');
       mkdirSync(dir, {recursive:true});
+      if(profile)mkdirSync(this.safeJoin(uuid,"metadata"),{recursive:true});
+      if(profile)writeFileSync(this.safeJoin(uuid,'metadata','update.json'),JSON.stringify(updateInfo(profile,dto.os,dto.arch??"x86_64",backendUrl)));
       for (const name of ['logo.png','logo_light.png','logo_dark.png','icon.png','icon.ico'])
         copyFileSync(resolve(artwork,name),resolve(dir,name));
     }
@@ -195,14 +199,23 @@ export class CustomClientService {
     return { uuid, status: 'pending' };
   }
 
+  releaseInfo(uuid:string):ReturnType<typeof updateInfo>|null {
+    const path=this.safeJoin(uuid,'metadata','update.json');
+    return existsSync(path)?JSON.parse(readFileSync(path,'utf8')):null;
+  }
   async listBuilds(userGuid: string): Promise<CustomClientBuild[]> {
-    return this.buildRepository.find({
+    const rows=await this.buildRepository.find({
       where: { userGuid },
       order: { createdAt: 'DESC' },
+    });
+    return rows.map(b=>{
+      const r=this.releaseInfo(b.uuid);
+      return Object.assign(b,{canPublish:!!r,published:!!r&&active(r.channel)?.id===b.uuid});
     });
   }
 
   async deleteBuild(userGuid: string, uuid: string): Promise<void> {
+    if((await this.listBuilds(userGuid)).some(b=>b.uuid===uuid&&(b as any).published)) throw new BadRequestException('Withdraw release first');
     const build = await this.buildRepository.findOne({
       where: { uuid, userGuid },
     });
@@ -270,7 +283,7 @@ export class CustomClientService {
     customTxt: string;
     publicKey: string;
     logos: string[];
-    profileAssets?: boolean;
+    profileAssets?: boolean; update?: ReturnType<typeof updateInfo>|null;
   }> {
     const build = await this.buildRepository.findOne({ where: { uuid } });
     if (!build) {
@@ -288,7 +301,7 @@ export class CustomClientService {
     const profileAssets = existsSync(dir);
     const logos = profileAssets ? readdirSync(dir) : this.logoService.listLogos();
 
-    return { customTxt, publicKey, logos, profileAssets };
+    return { customTxt, publicKey, logos, profileAssets, update:this.releaseInfo(uuid) };
   }
 
   async getBuildLogoFile(

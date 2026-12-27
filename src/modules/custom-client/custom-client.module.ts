@@ -1,3 +1,4 @@
+import { ReleasesController } from './releases.controller';
 import { Module } from '@nestjs/common';
 import { Strategy } from '../strategy/entities/strategy.entity';
 import { ProfilesController } from './profiles.controller';
@@ -17,7 +18,7 @@ import { SettingsModule } from '../settings/settings.module';
     TypeOrmModule.forFeature([CustomClientBuild, SystemSetting, Strategy]),
     SettingsModule,
   ],
-  controllers: [CustomClientController, ProfilesController],
+  controllers: [CustomClientController, ProfilesController, ReleasesController],
   providers: [
     CustomClientService,
     CustomClientSettingsService,
