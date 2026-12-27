@@ -1,3 +1,5 @@
+import { versionCatalog } from './versions';
+import { IsOptional } from 'class-validator';
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Param, Post, Put, UseGuards, UseInterceptors, UploadedFile } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -31,6 +33,7 @@ class Profile {
  @IsString() @MaxLength(80) artwork:string;
 }
 class BuildRequest {
+ @IsOptional() @IsString() @MaxLength(16) rustdeskVersion?:string;
  @IsIn(targets) target:string;
  @IsString() revision:string;
 }
@@ -69,6 +72,7 @@ export class ProfilesController {
   const files=names.filter(f=>existsSync(this.image(p.artwork,f)));
   return {...p,files,options:st?clientProfileOptions(p,st):null,revision:JSON.stringify([p,st?.updatedAt]),targets:p.mobile?targets:targets.slice(0,1)};
  }
+ @Get('versions') versions(){return versionCatalog();}
  @Get() async list(){
   return {profiles:await Promise.all(this.all().map(x=>this.describe(x))),strategies:await this.strategies.find({select:{guid:true,name:true},order:{name:'ASC'}})};
  }
@@ -107,6 +111,6 @@ export class ProfilesController {
   const p=await this.describe(this.one(id));
   if(!p.options||p.revision!==body.revision||!p.targets.includes(body.target)||p.files.length!==5) throw new ConflictException('Reload profile');
   const [os,arch]=body.target.split('/');
-  return this.builds.submitBuild(user,{os,arch,configName:p.name+' · '+os+' '+arch,custom:p.options},join(root(),'assets',safe(p.artwork)),id);
+  return this.builds.submitBuild(user,{os,arch,rustdeskVersion:body.rustdeskVersion,configName:p.name+' · '+os+' '+arch,custom:p.options},join(root(),'assets',safe(p.artwork)),id);
  }
 }

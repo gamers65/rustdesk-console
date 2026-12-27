@@ -1,3 +1,4 @@
+import { resolveVersion, versionTargets } from './versions';
 import { updateInfo, active } from './release-info';
 import { readFileSync } from 'fs';
 import { businessWritesAllowed } from '../../updater/maintenance';
@@ -40,6 +41,7 @@ const GITHUB_API = 'https://api.github.com';
 const CALLBACK_TIMEOUT_MS = 10_000;
 
 interface GithubDispatchInputs {
+  'rustdesk-version'?: string;
   'build-id': string;
   'backend-url': string;
   'build-token': string;
@@ -111,6 +113,9 @@ export class CustomClientService {
       );
     }
 
+    const supported = versionTargets.has(dto.os+'/'+dto.arch);
+    if (!supported && dto.rustdeskVersion !== undefined) throw new BadRequestException('Unsupported platform for version selection');
+    const rustdeskVersion = supported ? await resolveVersion(dto.rustdeskVersion) : undefined;
     const site = await this.generalSettingsService.getSiteSettings();
     const uuid = randomUUID();
     const buildToken = randomUUID();
@@ -126,6 +131,10 @@ export class CustomClientService {
       status: 'pending',
       buildToken: buildToken,
     });
+    if(rustdeskVersion){
+      mkdirSync(this.safeJoin(uuid,'metadata'),{recursive:true});
+      writeFileSync(this.safeJoin(uuid,'metadata','version.txt'),rustdeskVersion);
+    }
     if (artwork) {
       const dir = this.safeJoin(uuid, 'branding');
       mkdirSync(dir, {recursive:true});
@@ -138,6 +147,7 @@ export class CustomClientService {
 
     const workflowFile = resolveWorkflowFile(dto.os, dto.arch);
     const inputs: GithubDispatchInputs = {
+      ...(rustdeskVersion ? {'rustdesk-version':rustdeskVersion} : {}),
       'build-id': uuid,
       'backend-url': backendUrl,
       'build-token': buildToken,
@@ -210,7 +220,9 @@ export class CustomClientService {
     });
     return rows.map(b=>{
       const r=this.releaseInfo(b.uuid);
-      return Object.assign(b,{canPublish:!!r,published:!!r&&active(r.channel)?.id===b.uuid});
+      const file=this.safeJoin(b.uuid,'metadata','version.txt');
+      const rustdeskVersion=existsSync(file)?readFileSync(file,'utf8'):undefined;
+      return Object.assign(b,{rustdeskVersion,canPublish:!!r,published:!!r&&active(r.channel)?.id===b.uuid});
     });
   }
 

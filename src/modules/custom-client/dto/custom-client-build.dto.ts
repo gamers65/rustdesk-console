@@ -54,6 +54,10 @@ export class CustomClientCustomDto {
 }
 
 export class SubmitBuildDto {
+  @IsOptional()
+  @IsString()
+  rustdeskVersion?: string;
+
   @IsIn(['windows', 'linux', 'macos', 'android', 'ios', 'all'])
   os: string;
 
