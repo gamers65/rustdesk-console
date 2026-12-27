@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Controller, Get, NotFoundException, Param, Post, Res, UseGuards } from '@nestjs/common';
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { Response } from 'express';
 import { getDataDir } from '../../common/utils/data-dir.util';
 import { AdminGuard } from '../../common/guards/admin.guard';
@@ -28,7 +28,7 @@ export function active(channel:string){
  return existsSync(path)?JSON.parse(readFileSync(path,'utf8')):null;
 }
 
-export const siteDir=()=>join(getDataDir(),'client-site');
+export const siteDir=()=>resolve(getDataDir(),'client-site');
 export function siteCatalog(){
  const path=join(siteDir(),'catalog.json');
  return existsSync(path)?JSON.parse(readFileSync(path,'utf8')):{};
